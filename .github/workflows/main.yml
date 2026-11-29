@@ -22,7 +22,7 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Locate VoiceSmartKeyboard Project Directory
+      - name: Locate Project & Align JVM Target to 17
         id: locate
         run: |
           set -e
@@ -38,6 +38,74 @@ jobs:
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           echo "Using Android project directory: $PROJECT_DIR"
+
+          python3 - << 'PYEOF'
+          import os, re
+
+          proj = os.environ["PROJECT_DIR"]
+          for fname in ["app/build.gradle.kts", "app/build.gradle"]:
+              fpath = os.path.join(proj, fname)
+              if not os.path.exists(fpath):
+                  continue
+              with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
+                  content = f.read()
+
+              if fname.endswith(".kts"):
+                  content = re.sub(r'JavaVersion\.VERSION_1_8', 'JavaVersion.VERSION_17', content)
+                  content = re.sub(r'jvmTarget\.set\("1\.8"\)', 'jvmTarget.set("17")', content)
+                  content = re.sub(r'jvmTarget\s*=\s*"1\.8"', 'jvmTarget = "17"', content)
+                  if "compileOptions" not in content:
+                      content += """
+
+android {
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+"""
+                  elif "kotlinOptions" not in content:
+                      content += """
+
+android {
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+"""
+              else:
+                  content = re.sub(r'JavaVersion\.VERSION_1_8', 'JavaVersion.VERSION_17', content)
+                  content = re.sub(r"jvmTarget\s*=\s*['\"]1\.8['\"]", "jvmTarget = '17'", content)
+                  if "compileOptions" not in content:
+                      content += """
+
+android {
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+"""
+                  elif "kotlinOptions" not in content:
+                      content += """
+
+android {
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+"""
+
+              with open(fpath, "w", encoding="utf-8") as f:
+                  f.write(content)
+              print("Aligned JVM target 17 in:", fpath)
+          PYEOF
 
       - name: Ensure Gradle Wrapper & Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
