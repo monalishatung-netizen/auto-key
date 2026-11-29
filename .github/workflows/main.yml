@@ -1,0 +1,57 @@
+name: Build VoiceSmartKeyboard Debug APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Accept Android SDK Licenses
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - name: Locate VoiceSmartKeyboard Project Directory
+        id: locate
+        run: |
+          set -e
+          if [ -f "VoiceSmartKeyboard/app/build.gradle.kts" ]; then
+            PROJECT_DIR="VoiceSmartKeyboard"
+          else
+            APP_GRADLE=$(find . -maxdepth 4 -path "*/app/build.gradle*" | head -n 1)
+            if [ -z "$APP_GRADLE" ]; then
+              echo "No app/build.gradle* found in repository!"
+              exit 1
+            fi
+            PROJECT_DIR=$(dirname "$(dirname "$APP_GRADLE")")
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Using Android project directory: $PROJECT_DIR"
+
+      - name: Ensure Gradle Wrapper & Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -e
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.9
+          fi
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-smart-keyboard-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
