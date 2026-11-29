@@ -39,73 +39,26 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           echo "Using Android project directory: $PROJECT_DIR"
 
-          python3 - << 'PYEOF'
-          import os, re
+          GRADLE_KTS="$PROJECT_DIR/app/build.gradle.kts"
+          GRADLE_GROOVY="$PROJECT_DIR/app/build.gradle"
 
-          proj = os.environ["PROJECT_DIR"]
-          for fname in ["app/build.gradle.kts", "app/build.gradle"]:
-              fpath = os.path.join(proj, fname)
-              if not os.path.exists(fpath):
-                  continue
-              with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
-                  content = f.read()
+          if [ -f "$GRADLE_KTS" ]; then
+            sed -i 's/JavaVersion\.VERSION_1_8/JavaVersion.VERSION_17/g; s/jvmTarget\.set("1\.8")/jvmTarget.set("17")/g; s/jvmTarget = "1\.8"/jvmTarget = "17"/g' "$GRADLE_KTS"
+            if ! grep -q "compileOptions" "$GRADLE_KTS"; then
+              printf '\nandroid {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n    kotlinOptions {\n        jvmTarget = "17"\n    }\n}\n' >> "$GRADLE_KTS"
+            elif ! grep -q "kotlinOptions" "$GRADLE_KTS"; then
+              printf '\nandroid {\n    kotlinOptions {\n        jvmTarget = "17"\n    }\n}\n' >> "$GRADLE_KTS"
+            fi
+          fi
 
-              if fname.endswith(".kts"):
-                  content = re.sub(r'JavaVersion\.VERSION_1_8', 'JavaVersion.VERSION_17', content)
-                  content = re.sub(r'jvmTarget\.set\("1\.8"\)', 'jvmTarget.set("17")', content)
-                  content = re.sub(r'jvmTarget\s*=\s*"1\.8"', 'jvmTarget = "17"', content)
-                  if "compileOptions" not in content:
-                      content += """
-
-android {
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-}
-"""
-                  elif "kotlinOptions" not in content:
-                      content += """
-
-android {
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-}
-"""
-              else:
-                  content = re.sub(r'JavaVersion\.VERSION_1_8', 'JavaVersion.VERSION_17', content)
-                  content = re.sub(r"jvmTarget\s*=\s*['\"]1\.8['\"]", "jvmTarget = '17'", content)
-                  if "compileOptions" not in content:
-                      content += """
-
-android {
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = '17'
-    }
-}
-"""
-                  elif "kotlinOptions" not in content:
-                      content += """
-
-android {
-    kotlinOptions {
-        jvmTarget = '17'
-    }
-}
-"""
-
-              with open(fpath, "w", encoding="utf-8") as f:
-                  f.write(content)
-              print("Aligned JVM target 17 in:", fpath)
-          PYEOF
+          if [ -f "$GRADLE_GROOVY" ]; then
+            sed -i "s/JavaVersion\.VERSION_1_8/JavaVersion.VERSION_17/g; s/jvmTarget = '1\.8'/jvmTarget = '17'/g; s/jvmTarget = \"1\.8\"/jvmTarget = '17'/g" "$GRADLE_GROOVY"
+            if ! grep -q "compileOptions" "$GRADLE_GROOVY"; then
+              printf "\nandroid {\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n    }\n    kotlinOptions {\n        jvmTarget = '17'\n    }\n}\n" >> "$GRADLE_GROOVY"
+            elif ! grep -q "kotlinOptions" "$GRADLE_GROOVY"; then
+              printf "\nandroid {\n    kotlinOptions {\n        jvmTarget = '17'\n    }\n}\n" >> "$GRADLE_GROOVY"
+            fi
+          fi
 
       - name: Ensure Gradle Wrapper & Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
